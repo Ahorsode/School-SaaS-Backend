@@ -76,6 +76,9 @@ beforeAll(async () => {
 
   await admin.query(`CREATE ROLE migration_owner LOGIN CREATEROLE PASSWORD '${ownerPassword}'`);
   await admin.query(`GRANT CREATE ON DATABASE "${container.getDatabase()}" TO migration_owner`);
+  // Prisma keeps its _prisma_migrations table in "public". Postgres 15+ no longer lets ordinary
+  // roles create there, but Neon's owner role can, so grant the same here.
+  await admin.query(`GRANT CREATE ON SCHEMA public TO migration_owner`);
   ownerUrl = urlFor('migration_owner', ownerPassword);
 
   // Apply the migration exactly as a person would: prisma migrate deploy over the owner connection.
