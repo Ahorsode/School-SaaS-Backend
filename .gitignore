@@ -32,3 +32,9 @@ Thumbs.db
 
 # Local agent settings
 .claude/settings.local.json
+
+# Cloudflare build output (cf build) and local dev state
+.cloudflare/
+.wrangler/
+.dev.vars
+.dev.vars.*

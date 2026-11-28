@@ -15,6 +15,21 @@ jobs:
   backend:
     name: Backend (NestJS)
     runs-on: ubuntu-latest
+    # Throwaway Postgres for the Worker smoke test only. Not a real database.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      LOCAL_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
 
@@ -50,3 +65,14 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Build Worker bundle
+        run: npm run build:worker
+
+      # Runs the built Worker in the local Workers runtime against the Postgres service.
+      - name: Worker smoke test
+        run: bash scripts/worker-smoke.sh
+
+      # Validates the deploy (bindings, bundle size) without credentials or API calls.
+      - name: Worker deploy dry run
+        run: npx cf deploy --dry-run

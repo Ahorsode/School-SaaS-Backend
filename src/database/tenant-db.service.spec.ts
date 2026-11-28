@@ -1,3 +1,4 @@
+import { sharedClientSource } from './db-client-source.js';
 import { TenantDb } from './tenant-db.service.js';
 import { InvalidTenantContextError } from './tenant-context.js';
 
@@ -33,7 +34,7 @@ function fakePrisma() {
 describe('TenantDb', () => {
   it('sets the user and school inside the transaction before the work runs', async () => {
     const { prisma, calls, raw } = fakePrisma();
-    const db = new TenantDb(prisma as never);
+    const db = new TenantDb(sharedClientSource(prisma as never));
 
     const result = await db.run({ userId: USER, schoolId: SCHOOL }, () => {
       calls.push('work');
@@ -49,7 +50,7 @@ describe('TenantDb', () => {
 
   it('passes values as parameters, never inside the SQL text', async () => {
     const { prisma, raw } = fakePrisma();
-    const db = new TenantDb(prisma as never);
+    const db = new TenantDb(sharedClientSource(prisma as never));
 
     await db.run({ userId: USER, schoolId: SCHOOL }, () => Promise.resolve());
 
@@ -59,7 +60,7 @@ describe('TenantDb', () => {
 
   it('clears the school when none is given', async () => {
     const { prisma, raw } = fakePrisma();
-    const db = new TenantDb(prisma as never);
+    const db = new TenantDb(sharedClientSource(prisma as never));
 
     await db.run({ userId: USER }, () => Promise.resolve());
 
@@ -72,7 +73,7 @@ describe('TenantDb', () => {
     [{ userId: '', schoolId: SCHOOL }, 'userId'],
   ])('rejects an invalid context without opening a transaction (%o)', async (ctx, field) => {
     const { prisma } = fakePrisma();
-    const db = new TenantDb(prisma as never);
+    const db = new TenantDb(sharedClientSource(prisma as never));
 
     expect(() => db.run(ctx, () => Promise.resolve())).toThrow(
       new InvalidTenantContextError(field as 'userId' | 'schoolId'),

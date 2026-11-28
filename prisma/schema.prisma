@@ -5,10 +5,21 @@
 // Row-level security, policies, grants and the restricted "app_api" role cannot be expressed
 // in Prisma, so they are hand-written in the migration SQL. See prisma/migrations.
 
+// Node client: local runs (main.ts) and all tests.
 generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "esm"
+}
+
+// Cloudflare Workers client: same API, but loads the query compiler as a static .wasm import,
+// because Workers forbid compiling WebAssembly at runtime. vite.config.ts swaps it in for the
+// Worker bundle only. Never import it directly.
+generator workerd {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma-workerd"
+  moduleFormat = "esm"
+  runtime      = "workerd"
 }
 
 datasource db {

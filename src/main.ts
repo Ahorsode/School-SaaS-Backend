@@ -1,14 +1,12 @@
+// Node entry: local development (`npm run start:dev`) and tests.
+// On Cloudflare Workers the entry is worker.ts instead.
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { configureApp } from './app.setup.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-
-  const corsOrigin = process.env['CORS_ORIGIN'];
-  if (corsOrigin) {
-    app.enableCors({ origin: corsOrigin.split(',').map((o) => o.trim()) });
-  }
-
+  configureApp(app, { corsOrigin: process.env['CORS_ORIGIN'] });
   await app.listen(process.env['PORT'] ?? 3000);
 }
 await bootstrap();

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
-import { PrismaService } from './prisma.service.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { DB_CLIENT_SOURCE, type DbClientSource } from './db-client-source.js';
 import { assertTenantContext, type TenantContext } from './tenant-context.js';
 
 export type TenantTransaction = Prisma.TransactionClient;
@@ -15,9 +15,21 @@ export type TenantTransaction = Prisma.TransactionClient;
 @Injectable()
 export class TenantDb {
   constructor(
-    @Inject(PrismaService)
-    private readonly prisma: Pick<PrismaClient, '$transaction'>,
+    @Inject(DB_CLIENT_SOURCE)
+    private readonly clients: DbClientSource,
   ) {}
+
+  /**
+   * Readiness probe: one transaction with a trivial query, the same path every request uses.
+   * Reads no tenant data.
+   */
+  async ping(): Promise<void> {
+    await this.clients.use((client) =>
+      client.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1`;
+      }),
+    );
+  }
 
   run<T>(
     ctx: TenantContext,
@@ -27,9 +39,11 @@ export class TenantDb {
     const userId = ctx.userId;
     const schoolId = ctx.schoolId ?? '';
 
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true), set_config('app.school_id', ${schoolId}, true)`;
-      return work(tx);
-    });
+    return this.clients.use((client) =>
+      client.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true), set_config('app.school_id', ${schoolId}, true)`;
+        return work(tx);
+      }),
+    );
   }
 }

@@ -18,6 +18,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { TenantDb } from '../src/database/tenant-db.service.js';
+import { perUseClientSource, sharedClientSource } from '../src/database/db-client-source.js';
 
 const require = createRequire(import.meta.url);
 const PRISMA_CLI = require.resolve('prisma/build/index.js');
@@ -32,6 +33,7 @@ let admin: pg.Client;
 let prisma: PrismaClient;
 let db: TenantDb;
 let ownerUrl: string;
+let apiUrl: string;
 
 function urlFor(user: string, password: string): string {
   const url = new URL(container.getConnectionUri());
@@ -93,10 +95,11 @@ beforeAll(async () => {
   await seed();
 
   // One pooled connection, so every test reuses it, like a busy production pool.
+  apiUrl = urlFor('app_api', apiPassword);
   prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: urlFor('app_api', apiPassword), max: 1 }),
+    adapter: new PrismaPg({ connectionString: apiUrl, max: 1 }),
   });
-  db = new TenantDb(prisma);
+  db = new TenantDb(sharedClientSource(prisma));
 });
 
 afterAll(async () => {
@@ -347,6 +350,34 @@ describe('a person in two schools', () => {
       const others = await tx.membership.findMany({ where: { schoolId: B.school } });
       expect(others.map((m) => m.userId)).toEqual([BOTH.user]);
     });
+  });
+});
+
+describe('per-use clients (the Cloudflare Workers path)', () => {
+  let workerDb: TenantDb;
+
+  beforeAll(() => {
+    workerDb = new TenantDb(perUseClientSource(apiUrl));
+  });
+
+  it('answers the readiness probe repeatedly', async () => {
+    for (let i = 0; i < 3; i++) {
+      await expect(workerDb.ping()).resolves.toBeUndefined();
+    }
+  });
+
+  it('keeps the same isolation: school A sees only school A', async () => {
+    await workerDb.run(asA, async (tx) => {
+      const schools = await tx.school.findMany();
+      expect(schools.map((s) => s.id)).toEqual([A.school]);
+      expect(await tx.membership.findUnique({ where: { id: B.membership } })).toBeNull();
+    });
+  });
+
+  it('still blocks writes into school B', async () => {
+    await expect(
+      workerDb.run(asA, (tx) => tx.membership.create({ data: { schoolId: B.school, userId: A.user } })),
+    ).rejects.toThrow();
   });
 });
 
