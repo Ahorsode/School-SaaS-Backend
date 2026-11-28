@@ -1,0 +1,13 @@
+// Prisma schema for school-saas.
+// P00 defines no models. Tables, row-level security and the restricted role arrive in P01.
+// Never run migrations from an agent session: write the migration file and hand the SQL to a person.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
