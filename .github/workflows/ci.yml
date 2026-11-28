@@ -44,5 +44,9 @@ jobs:
       - name: End-to-end tests
         run: npm run test:e2e
 
+      # Tenant isolation tests against a throwaway Postgres container (Testcontainers + Docker).
+      - name: Database isolation tests
+        run: npm run test:db
+
       - name: Build
         run: npm run build

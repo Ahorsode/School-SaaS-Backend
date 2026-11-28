@@ -1,6 +1,9 @@
 // Prisma schema for school-saas.
-// P00 defines no models. Tables, row-level security and the restricted role arrive in P01.
 // Never run migrations from an agent session: write the migration file and hand the SQL to a person.
+//
+// P01 (SAA-02, ARC-04): tenancy tables in the "app" schema.
+// Row-level security, policies, grants and the restricted "app_api" role cannot be expressed
+// in Prisma, so they are hand-written in the migration SQL. See prisma/migrations.
 
 generator client {
   provider     = "prisma-client"
@@ -10,4 +13,149 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  schemas  = ["app"]
+}
+
+enum OwnershipType {
+  private
+  public
+
+  @@map("ownership_type")
+  @@schema("app")
+}
+
+enum SchoolStatus {
+  trial
+  active
+  read_only
+  closed
+
+  @@map("school_status")
+  @@schema("app")
+}
+
+enum MembershipStatus {
+  invited
+  active
+  suspended
+
+  @@map("membership_status")
+  @@schema("app")
+}
+
+enum RoleScope {
+  platform
+  school
+
+  @@map("role_scope")
+  @@schema("app")
+}
+
+/// A tenant. Its own id is the school ID that RLS compares against.
+model School {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  slug          String        @unique
+  ownershipType OwnershipType @default(private) @map("ownership_type")
+  status        SchoolStatus  @default(trial)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships     Membership[]
+  membershipRoles MembershipRole[]
+  auditLogs       AuditLog[]
+
+  @@map("school")
+  @@schema("app")
+}
+
+/// A person. Not tenant-owned: one person can belong to several schools.
+/// auth_subject is the sign-in provider's user id (chosen in P02).
+model AppUser {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authSubject String?  @unique @map("auth_subject")
+  fullName    String   @map("full_name")
+  phone       String?  @unique
+  email       String?  @unique
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships Membership[]
+  auditLogs   AuditLog[]
+
+  @@map("app_user")
+  @@schema("app")
+}
+
+/// Fixed role catalogue from requirements section 3. Seeded by the migration; read-only for the API.
+model Role {
+  key         String    @id
+  scope       RoleScope
+  name        String
+  description String
+
+  membershipRoles MembershipRole[]
+
+  @@map("role")
+  @@schema("app")
+}
+
+/// A person's link to one school.
+model Membership {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId  String           @map("school_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  status    MembershipStatus @default(invited)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  school School  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  user   AppUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles  MembershipRole[]
+
+  @@unique([schoolId, userId])
+  // Target of the composite foreign key from membership_role, so a role grant can never
+  // point at a membership in a different school.
+  @@unique([id, schoolId])
+  @@index([userId])
+  @@map("membership")
+  @@schema("app")
+}
+
+/// One role held through a membership. A person may hold several roles in one school.
+model MembershipRole {
+  membershipId String   @map("membership_id") @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  roleKey      String   @map("role_key")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  membership Membership @relation(fields: [membershipId, schoolId], references: [id, schoolId], onDelete: Cascade)
+  school     School     @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  role       Role       @relation(fields: [roleKey], references: [key], onDelete: Restrict)
+
+  @@id([membershipId, roleKey])
+  @@index([schoolId])
+  @@map("membership_role")
+  @@schema("app")
+}
+
+/// Append-only audit trail. school_id is null only for platform events (for example a failed sign-in).
+model AuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  schoolId    String?  @map("school_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  entityType  String?  @map("entity_type")
+  entityId    String?  @map("entity_id")
+  oldValue    Json?    @map("old_value")
+  newValue    Json?    @map("new_value")
+  reason      String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  school School?  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  actor  AppUser? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, createdAt])
+  @@map("audit_log")
+  @@schema("app")
 }
