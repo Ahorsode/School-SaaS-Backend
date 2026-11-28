@@ -216,9 +216,10 @@ GRANT EXECUTE ON FUNCTION "app"."current_user_id"() TO app_api;
 
 GRANT SELECT ON "app"."role" TO app_api;
 
--- Schools: the API cannot set or change status (billing state, SAA-05) or ownership type.
+-- Schools: the API cannot change status (billing state, SAA-05) or ownership type. Prisma always
+-- writes status on insert, so INSERT includes it and the school_insert policy only accepts 'trial'.
 GRANT SELECT ON "app"."school" TO app_api;
-GRANT INSERT ("id", "name", "slug", "ownership_type", "created_at", "updated_at") ON "app"."school" TO app_api;
+GRANT INSERT ("id", "name", "slug", "ownership_type", "status", "created_at", "updated_at") ON "app"."school" TO app_api;
 GRANT UPDATE ("name", "slug", "updated_at") ON "app"."school" TO app_api;
 
 -- People: auth_subject is set once at creation and never changed by the API.
@@ -260,7 +261,7 @@ CREATE POLICY "school_select" ON "app"."school" FOR SELECT TO app_api
     )
   );
 CREATE POLICY "school_insert" ON "app"."school" FOR INSERT TO app_api
-  WITH CHECK ("id" = "app"."current_school_id"());
+  WITH CHECK ("id" = "app"."current_school_id"() AND "status" = 'trial');
 CREATE POLICY "school_update" ON "app"."school" FOR UPDATE TO app_api
   USING ("id" = "app"."current_school_id"())
   WITH CHECK ("id" = "app"."current_school_id"());

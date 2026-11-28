@@ -285,6 +285,15 @@ describe('columns the API may never set', () => {
     ).rejects.toThrow(/permission denied/i);
   });
 
+  it('cannot create a school that is already active', async () => {
+    const newSchool = randomUUID();
+    await expect(
+      db.run({ userId: A.user, schoolId: newSchool }, (tx) =>
+        tx.school.create({ data: { id: newSchool, name: 'Skip trial', slug: `skip-${newSchool}`, status: 'active' } }),
+      ),
+    ).rejects.toThrow();
+  });
+
   it('cannot change a sign-in identity', async () => {
     await expect(
       db.run(asA, (tx) => tx.appUser.update({ where: { id: A.user }, data: { authSubject: 'hijack' } })),
