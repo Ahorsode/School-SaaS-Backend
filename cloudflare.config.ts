@@ -5,7 +5,7 @@ import { bindings, defineConfig } from 'cf/config';
 
 export default defineConfig({
   worker: {
-    name: 'school-saas-api',
+    name: 'school-saas',
     entrypoint: './dist/worker.js',
     compatibilityDate: '2026-11-01',
     compatibilityFlags: ['nodejs_compat'],
